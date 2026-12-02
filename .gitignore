@@ -1,0 +1,5 @@
+
+# Pi Herdr Orchestration runtime state
+.worktrees/
+.codegraph/
+.atl/
