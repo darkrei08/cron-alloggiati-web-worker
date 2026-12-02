@@ -1,5 +1,5 @@
-
-# Pi Herdr Orchestration runtime state
-.worktrees/
-.codegraph/
-.atl/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
