@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cron-alloggiati-web.dev/contracts/archive-manifest.schema.json",
+  "title": "Alloggiati Archive manifest",
+  "type": "object",
+  "required": ["structure_id", "receipt_date", "downloaded_at", "byte_length", "sha256", "verification_status", "contract_version"],
+  "properties": {
+    "structure_id": {"type": "string", "format": "uuid"},
+    "receipt_date": {"type": "string", "format": "date"},
+    "protocol": {"type": ["string", "null"], "maxLength": 64},
+    "schedine_count": {"type": ["integer", "null"], "minimum": 0},
+    "source_operation": {"type": "string", "enum": ["Ricevuta"]},
+    "downloaded_at": {"type": "string", "format": "date-time"},
+    "byte_length": {"type": "integer", "minimum": 1},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "verification_status": {"type": "string", "enum": ["verified", "corrupt", "unverified"]},
+    "application_version": {"type": "string", "minLength": 1, "maxLength": 64},
+    "contract_version": {"type": "string", "const": "0.1.0"}
+  },
+  "additionalProperties": false
+}

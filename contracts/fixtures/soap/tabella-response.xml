@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TabellaResponse xmlns="AlloggiatiService">
+  <TabellaResult>
+    <Errore>0</Errore>
+    <Elemento><Codice>SYNTHETIC-APT-01</Codice><Descrizione>Apartment fixture</Descrizione></Elemento>
+  </TabellaResult>
+</TabellaResponse>

@@ -1,0 +1,13 @@
+{
+  "structure_id": "00000000-0000-4000-8000-000000000001",
+  "receipt_date": "2026-12-01",
+  "protocol": "SYNTHETIC-0001",
+  "schedine_count": 0,
+  "source_operation": "Ricevuta",
+  "downloaded_at": "2026-12-02T10:00:00Z",
+  "byte_length": 24,
+  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "verification_status": "verified",
+  "application_version": "0.1.0",
+  "contract_version": "0.1.0"
+}

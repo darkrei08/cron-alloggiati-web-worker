@@ -1,0 +1,16 @@
+LICENSE
+README.md
+pyproject.toml
+src/alloggiati_worker/__init__.py
+src/alloggiati_worker/adapter.py
+src/alloggiati_worker/archive.py
+src/alloggiati_worker/dates.py
+src/alloggiati_worker/soap.py
+src/alloggiati_worker.egg-info/PKG-INFO
+src/alloggiati_worker.egg-info/SOURCES.txt
+src/alloggiati_worker.egg-info/dependency_links.txt
+src/alloggiati_worker.egg-info/requires.txt
+src/alloggiati_worker.egg-info/top_level.txt
+tests/test_archive.py
+tests/test_soap.py
+tests/test_worker.py

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GenerateTokenResponse xmlns="AlloggiatiService">
+  <GenerateTokenResult>
+    <Errore>0</Errore>
+    <Token>SYNTHETIC_TOKEN</Token>
+  </GenerateTokenResult>
+</GenerateTokenResponse>

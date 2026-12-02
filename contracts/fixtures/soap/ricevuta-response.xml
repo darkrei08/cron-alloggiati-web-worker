@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RicevutaResponse xmlns="AlloggiatiService">
+  <RicevutaResult>
+    <Errore>0</Errore>
+    <PDF>U0FGRV9TWU5USEVUSUNfUERG</PDF>
+    <Protocollo>SYNTHETIC-0001</Protocollo>
+    <Schedine>0</Schedine>
+  </RicevutaResult>
+</RicevutaResponse>
