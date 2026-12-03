@@ -44,3 +44,10 @@ and PDF bytes render as `<redacted>` in logs and tracebacks.
 The WSKEY is generated in the authenticated portal area; the device-code matrix is
 not part of the file. Output goes to `.live-archive/` (git-ignored) with one PDF,
 manifest and SHA-256 sidecar per receipt; bytes that are not a PDF are never archived.
+
+## Internal dispatch service
+
+Run `python -m alloggiati_worker.service` with `WORKER_SHARED_TOKEN`, `ARCHIVE_ROOT`
+and `ALLOGGIATI_VAULT_ROOT` configured. It exposes `/health` and accepts the contract
+request at `/internal/v1/receipt-jobs`; portal credentials are loaded only from the
+referenced, mounted vault file.
