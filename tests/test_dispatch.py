@@ -111,6 +111,60 @@ def test_execute_dispatch_archives_pdf_and_returns_safe_counts(tmp_path: Path) -
     assert adapter.calls == [date(2026, 12, 1)]
 
 
+def test_second_run_skips_dates_already_archived(tmp_path: Path) -> None:
+    root = make_vault(tmp_path)
+    config = DispatchConfig(tmp_path / "archive", root, query_delay_seconds=0)
+    payload = parse_dispatch_request(request_payload(), today=date(2026, 12, 2))
+    first = execute_dispatch(
+        payload,
+        config=config,
+        today=date(2026, 12, 2),
+        now=datetime(2026, 12, 2, tzinfo=timezone.utc),
+        adapter_factory=lambda _endpoint: FakeAdapter("synthetic"),
+        sleep=lambda _delay: None,
+    )
+    assert first["downloaded_count"] == 1
+
+    second = execute_dispatch(
+        payload,
+        config=config,
+        today=date(2026, 12, 2),
+        now=datetime(2026, 12, 2, tzinfo=timezone.utc),
+        adapter_factory=lambda _endpoint: FakeAdapter("synthetic"),
+        sleep=lambda _delay: None,
+    )
+
+    assert second["state"] == "skipped"
+    assert second["downloaded_count"] == 0
+    assert second["skipped_count"] == 1
+    assert second["archive_entries"] == []
+    assert len(list((tmp_path / "archive").rglob("*.pdf"))) == 1
+
+
+class QuietAdapter(FakeAdapter):
+    def ricevuta(self, *, user: str, token: str, receipt_date: date, today: date):
+        raise ServiceError(code="51")
+
+
+def test_no_receipt_error_code_is_an_empty_day_not_a_rejection(tmp_path: Path) -> None:
+    root = make_vault(tmp_path)
+    config = DispatchConfig(tmp_path / "archive", root, query_delay_seconds=0)
+
+    result = execute_dispatch(
+        parse_dispatch_request(request_payload(**{"from": "2026-11-30", "to": "2026-12-01"}), today=date(2026, 12, 2)),
+        config=config,
+        today=date(2026, 12, 2),
+        now=datetime(2026, 12, 2, tzinfo=timezone.utc),
+        adapter_factory=lambda _endpoint: QuietAdapter("synthetic"),
+        sleep=lambda _delay: None,
+    )
+
+    assert result["state"] == "skipped"
+    assert result["empty_count"] == 2
+    assert result["rejected_count"] == 0
+    assert result["last_error_code"] is None
+
+
 def test_dispatch_service_requires_internal_token() -> None:
     config = DispatchConfig(Path("/tmp/archive"), Path("/tmp/vault"), query_delay_seconds=0)
     service = DispatchService(config, "SYNTHETIC_WORKER_TOKEN", executor=lambda *_args, **_kwargs: {"ok": True})

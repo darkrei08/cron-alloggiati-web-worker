@@ -11,12 +11,16 @@ from typing import Callable
 from uuid import UUID
 
 from .adapter import OfficialServiceAdapter
-from .archive import ArchiveWriter, Receipt
+from .archive import ArchiveWriter, Receipt, archived_receipt_exists
 from .dates import validate_receipt_date
 from .redaction import Secret
 from .soap import ServiceError
 
 CONTRACT_VERSION = "0.1.0"
+
+# The portal answers "no receipt for this date" with an operation error, code 51.
+# Counting it as a rejection would turn a quiet window into permanent_failure.
+NO_RECEIPT_ERROR_CODES = frozenset({"51"})
 MAX_REQUEST_BYTES = 64 * 1024
 REQUIRED_SECRET_KEYS = ("ALLOGGIATI_UTENTE", "ALLOGGIATI_PASSWORD", "ALLOGGIATI_WSKEY")
 
@@ -125,16 +129,20 @@ def execute_dispatch(
         )
         adapter.authentication_test(user=credentials["ALLOGGIATI_UTENTE"], token=token)
     except ServiceError as exc:
-        return _response(request, "permanent_failure", 0, 0, 0, [], exc.code)
+        return _response(request, "permanent_failure", 0, 0, 0, 0, [], exc.code)
 
     writer = writer_factory(config.archive_root)
     downloaded = 0
+    skipped = 0
     empty = 0
     rejected = 0
     entries: list[dict[str, object]] = []
     last_error: str | None = None
     for offset in range((current - request.to_date).days, (current - request.from_date).days + 1):
         receipt_date = current - timedelta(days=offset)
+        if archived_receipt_exists(config.archive_root, request.structure_id, receipt_date):
+            skipped += 1
+            continue
         try:
             result = adapter.ricevuta(
                 user=credentials["ALLOGGIATI_UTENTE"],
@@ -143,8 +151,11 @@ def execute_dispatch(
                 today=current,
             )
         except ServiceError as exc:
-            rejected += 1
-            last_error = exc.code
+            if exc.code in NO_RECEIPT_ERROR_CODES:
+                empty += 1
+            else:
+                rejected += 1
+                last_error = exc.code
             sleep(config.query_delay_seconds)
             continue
         if result.pdf is None:
@@ -152,7 +163,7 @@ def execute_dispatch(
             sleep(config.query_delay_seconds)
             continue
         if not result.pdf.startswith(b"%PDF-"):
-            return _response(request, "permanent_failure", downloaded, empty, rejected, entries, "non_pdf_response")
+            return _response(request, "permanent_failure", downloaded, skipped, empty, rejected, entries, "non_pdf_response")
         archive = writer.write(
             structure_id=request.structure_id,
             receipt=Receipt(
@@ -173,13 +184,14 @@ def execute_dispatch(
         sleep(config.query_delay_seconds)
 
     state = "succeeded" if downloaded else ("permanent_failure" if rejected else "skipped")
-    return _response(request, state, downloaded, empty, rejected, entries, last_error)
+    return _response(request, state, downloaded, skipped, empty, rejected, entries, last_error)
 
 
 def _response(
     request: DispatchRequest,
     state: str,
     downloaded: int,
+    skipped: int,
     empty: int,
     rejected: int,
     entries: list[dict[str, object]],
@@ -192,6 +204,7 @@ def _response(
         "resume_cursor": None,
         "last_error_code": last_error,
         "downloaded_count": downloaded,
+        "skipped_count": skipped,
         "empty_count": empty,
         "rejected_count": rejected,
         "archive_entries": entries,

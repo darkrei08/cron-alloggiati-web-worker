@@ -119,6 +119,26 @@ class ArchiveWriter:
         return ArchiveResult(pdf_path, manifest_path, sha_path, digest, created=True)
 
 
+def archived_receipt_exists(root: str | os.PathLike[str], structure_id: str | UUID, receipt_date: date) -> bool:
+    """A verified manifest for the date means a re-run must not fetch it again.
+
+    The portal renders a fresh PDF per call, so the digest changes on every
+    download and the sha256 receipt key cannot deduplicate on its own.
+    """
+    structure = _structure_id(structure_id)
+    directory = Path(root) / structure / f"{receipt_date.year:04d}" / f"{receipt_date.month:02d}"
+    if not directory.is_dir():
+        return False
+    for manifest_path in directory.glob("*.manifest.json"):
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            continue
+        if manifest.get("receipt_date") == receipt_date.isoformat() and manifest.get("verification_status") == "verified":
+            return True
+    return False
+
+
 def _structure_id(value: str | UUID) -> str:
     try:
         return str(UUID(str(value)))
