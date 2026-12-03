@@ -35,6 +35,7 @@ cp .env.portal.test.example .env.portal.test   # git-ignored
 $EDITOR .env.portal.test                       # Utente, Password, WSKEY
 python -m pytest -q tests/test_portal_live.py -s
 ```
+Run exactly this command from `worker/`: `python -m pytest -q tests/test_portal_live.py -s`.
 
 SOAP faults, `<ErroreDettaglio>`, `<esito>false</esito>` and missing result elements
 raise `ServiceError`/`SoapParseError`; credentials, request fields, response payloads
