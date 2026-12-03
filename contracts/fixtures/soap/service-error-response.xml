@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <RicevutaResponse xmlns="AlloggiatiService">
   <RicevutaResult>
-    <Errore>999</Errore>
-    <Descrizione>Synthetic service failure</Descrizione>
+    <esito>false</esito>
+    <ErroreCod>999</ErroreCod>
+    <ErroreDes>Synthetic failure description</ErroreDes>
+    <ErroreDettaglio>Synthetic service failure</ErroreDettaglio>
   </RicevutaResult>
+  <PDF></PDF>
 </RicevutaResponse>

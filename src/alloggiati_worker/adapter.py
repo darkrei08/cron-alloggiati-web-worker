@@ -11,6 +11,7 @@ from urllib.request import HTTPSHandler, Request, build_opener
 from xml.sax.saxutils import escape
 
 from .dates import validate_receipt_date
+from .redaction import RedactedFields, Secret, SecretBytes
 from .soap import (
     DEFAULT_MAX_XML_BYTES,
     RicevutaResult,
@@ -20,6 +21,9 @@ from .soap import (
     parse_tabella,
     parse_token,
 )
+
+
+SERVICE_NAMESPACE = "AlloggiatiService"
 
 
 class PortalTransportError(RuntimeError):
@@ -63,13 +67,13 @@ class OfficialServiceAdapter:
             self._opener = opener
 
     def _post(self, operation: str, fields: dict[str, str]) -> bytes:
-        body = _soap_envelope(operation, fields)
+        fields = RedactedFields(fields)
         request = Request(
             self.endpoint,
-            data=body,
+            data=_soap_envelope(operation, fields),
             headers={
                 "Content-Type": "text/xml; charset=utf-8",
-                "SOAPAction": operation,
+                "SOAPAction": f'"{SERVICE_NAMESPACE}/{operation}"',
             },
             method="POST",
         )
@@ -79,7 +83,7 @@ class OfficialServiceAdapter:
         try:
             response = self._opener.open(request, timeout=timeout)
             try:
-                payload = response.read(self.limits.max_response_bytes + 1)
+                payload = SecretBytes(response.read(self.limits.max_response_bytes + 1))
             finally:
                 close = getattr(response, "close", None)
                 if close is not None:
@@ -90,44 +94,49 @@ class OfficialServiceAdapter:
             raise PortalTransportError("official service response exceeds the configured limit")
         return payload
 
-    def generate_token(self, *, username: str, password: str, matrix_position: str) -> str:
-        _require_values(username, password, matrix_position)
+    def generate_token(self, *, user: str, password: str, wskey: str) -> str:
+        user, password, wskey = Secret(user), Secret(password), Secret(wskey)
+        _require_values(user, password, wskey)
         return parse_token(
             self._post(
                 "GenerateToken",
-                {"Username": username, "Password": password, "Posizione": matrix_position},
+                {"Utente": user, "Password": password, "WsKey": wskey},
             ),
             max_bytes=self.limits.max_response_bytes,
         )
 
-    def authentication_test(self, *, token: str) -> bool:
-        _require_values(token)
+    def authentication_test(self, *, user: str, token: str) -> bool:
+        user, token = Secret(user), Secret(token)
+        _require_values(user, token)
         return parse_authentication_test(
-            self._post("Authentication_Test", {"Token": token}),
+            self._post("Authentication_Test", {"Utente": user, "token": token}),
             max_bytes=self.limits.max_response_bytes,
         )
 
-    def tabella(self, *, token: str) -> TabellaResult:
-        _require_values(token)
+    def tabella(self, *, user: str, token: str, tipo: str = "ListaAppartamenti") -> TabellaResult:
+        user, token = Secret(user), Secret(token)
+        _require_values(user, token, tipo)
         return parse_tabella(
-            self._post("Tabella", {"Token": token}),
+            self._post("Tabella", {"Utente": user, "token": token, "tipo": tipo}),
             max_bytes=self.limits.max_response_bytes,
         )
 
     def ricevuta(
         self,
         *,
+        user: str,
         token: str,
         receipt_date: date,
         today: date | None = None,
     ) -> RicevutaResult:
-        _require_values(token)
+        user, token = Secret(user), Secret(token)
+        _require_values(user, token)
         # This check intentionally precedes _post: invalid dates never contact the portal.
         validate_receipt_date(receipt_date, today=today)
         return parse_ricevuta(
             self._post(
                 "Ricevuta",
-                {"Token": token, "Data": receipt_date.isoformat()},
+                {"Utente": user, "token": token, "Data": f"{receipt_date.isoformat()}T00:00:00"},
             ),
             max_bytes=self.limits.max_response_bytes,
         )
@@ -139,12 +148,14 @@ def _require_values(*values: str) -> None:
 
 
 def _soap_envelope(operation: str, fields: dict[str, str]) -> bytes:
-    values = "".join(
+    values = Secret("".join(
         f"<{name}>{escape(value)}</{name}>" for name, value in fields.items()
+    ))
+    return SecretBytes(
+        (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">'
+            f'<soap:Body><{operation} xmlns="{SERVICE_NAMESPACE}">{values}</{operation}></soap:Body>'
+            "</soap:Envelope>"
+        ).encode("utf-8")
     )
-    return (
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">'
-        f"<soap:Body><{operation}>{values}</{operation}></soap:Body>"
-        "</soap:Envelope>"
-    ).encode("utf-8")

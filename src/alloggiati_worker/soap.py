@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import base64
+import csv
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+from io import StringIO
+
+from .redaction import Secret, SecretBytes
 
 
 DEFAULT_MAX_XML_BYTES = 4 * 1024 * 1024
@@ -86,12 +90,14 @@ def parse_xml(payload: bytes, *, max_bytes: int = DEFAULT_MAX_XML_BYTES) -> ET.E
 
 
 def _local_name(tag: str) -> str:
-    return tag.rsplit("}", 1)[-1]
+    # The service mixes cases (`token` on the wire, `Token` in older fixtures).
+    return tag.rsplit("}", 1)[-1].lower()
 
 
 def _descendant(root: ET.Element, name: str) -> ET.Element | None:
+    wanted = name.lower()
     for element in root.iter():
-        if _local_name(element.tag) == name:
+        if _local_name(element.tag) == wanted:
             return element
     return None
 
@@ -105,7 +111,24 @@ def _text(root: ET.Element, name: str) -> str | None:
 
 
 def _error(root: ET.Element) -> str:
-    return _text(root, "Errore") or "unknown"
+    """Map the documented EsitoOperazioneServizio to a safe code."""
+    if _descendant(root, "Fault") is not None:
+        return "soap_fault"
+    # The manual documents ErroreCod/ErroreDes; older responses used Errore.
+    for name in ("ErroreCod", "Errore"):
+        code = _text(root, name)
+        if code is not None and code != "0":
+            return code
+    if _text(root, "ErroreDettaglio"):
+        return "service_error"
+    if (_text(root, "esito") or "").lower() in {"false", "0", "no"}:
+        return "operation_failed"
+    return "0"
+
+
+def _require_result(root: ET.Element, name: str) -> None:
+    if _descendant(root, name) is None:
+        raise SoapParseError(f"response has no {name}")
 
 
 def _raise_service_error(root: ET.Element, code: str) -> None:
@@ -118,11 +141,13 @@ def parse_ricevuta(payload: bytes, *, max_bytes: int = DEFAULT_MAX_XML_BYTES) ->
     root = parse_xml(payload, max_bytes=max_bytes)
     code = _error(root)
     _raise_service_error(root, code)
+    _require_result(root, "RicevutaResult")
     encoded = _text(root, "PDF")
     pdf = None
     if encoded is not None:
         try:
-            pdf = base64.b64decode(encoded, validate=True)
+            # XML line wrapping may split the base64 payload across lines.
+            pdf = SecretBytes(base64.b64decode("".join(encoded.split()), validate=True))
         except (ValueError, base64.binascii.Error) as exc:
             raise SoapParseError("Ricevuta PDF is not valid base64") from exc
     count_text = _text(root, "Schedine")
@@ -142,29 +167,47 @@ def parse_tabella(payload: bytes, *, max_bytes: int = DEFAULT_MAX_XML_BYTES) -> 
     root = parse_xml(payload, max_bytes=max_bytes)
     code = _error(root)
     _raise_service_error(root, code)
+    _require_result(root, "TabellaResult")
     items: list[TabellaItem] = []
     for element in root.iter():
-        if _local_name(element.tag) != "Elemento":
+        if _local_name(element.tag) != "elemento":
             continue
         code_value = _text(element, "Codice")
         description = _text(element, "Descrizione")
         if code_value is not None:
             items.append(TabellaItem(code_value, description or ""))
+    if not items:
+        items = _csv_items(_text(root, "CSV"))
     return TabellaResult(error_code=code, items=tuple(items))
+
+
+def _csv_items(csv_text: str | None) -> list[TabellaItem]:
+    """Read the documented `;`-separated Tabella CSV, which starts with a header."""
+    if csv_text is None:
+        return []
+    items: list[TabellaItem] = []
+    for row in csv.reader(StringIO(csv_text), delimiter=";"):
+        if not row or not row[0].strip().isdigit():
+            # shortcut: only ListaAppartamenti is used, where column 1 is numeric IDAPP.
+            continue
+        items.append(TabellaItem(row[0].strip(), row[1].strip() if len(row) > 1 else ""))
+    return items
 
 
 def parse_token(payload: bytes, *, max_bytes: int = DEFAULT_MAX_XML_BYTES) -> str:
     root = parse_xml(payload, max_bytes=max_bytes)
     code = _error(root)
     _raise_service_error(root, code)
+    _require_result(root, "GenerateTokenResult")
     token = _text(root, "Token")
     if token is None:
         raise SoapParseError("GenerateToken response has no token")
-    return token
+    return Secret(token)
 
 
 def parse_authentication_test(payload: bytes, *, max_bytes: int = DEFAULT_MAX_XML_BYTES) -> bool:
     root = parse_xml(payload, max_bytes=max_bytes)
     code = _error(root)
     _raise_service_error(root, code)
+    _require_result(root, "Authentication_TestResult")
     return True

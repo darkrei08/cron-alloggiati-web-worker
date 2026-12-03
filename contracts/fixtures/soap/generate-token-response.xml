@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <GenerateTokenResponse xmlns="AlloggiatiService">
   <GenerateTokenResult>
-    <Errore>0</Errore>
-    <Token>SYNTHETIC_TOKEN</Token>
+    <issued>2026-12-02T10:00:00.0000000+01:00</issued>
+    <expires>2026-12-02T11:00:00.0000000+01:00</expires>
+    <token>SYNTHETIC_TOKEN</token>
   </GenerateTokenResult>
+  <result>
+    <esito>true</esito>
+    <ErroreCod></ErroreCod>
+    <ErroreDes></ErroreDes>
+    <ErroreDettaglio></ErroreDettaglio>
+  </result>
 </GenerateTokenResponse>

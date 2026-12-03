@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <RicevutaResponse xmlns="AlloggiatiService">
   <RicevutaResult>
-    <Errore>0</Errore>
-    <PDF />
+    <esito>true</esito>
+    <ErroreCod></ErroreCod>
+    <ErroreDes></ErroreDes>
+    <ErroreDettaglio></ErroreDettaglio>
   </RicevutaResult>
+  <PDF></PDF>
 </RicevutaResponse>

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Authentication_TestResponse xmlns="AlloggiatiService">
   <Authentication_TestResult>
-    <Errore>0</Errore>
+    <esito>true</esito>
+    <ErroreCod></ErroreCod>
+    <ErroreDes></ErroreDes>
+    <ErroreDettaglio></ErroreDettaglio>
   </Authentication_TestResult>
 </Authentication_TestResponse>

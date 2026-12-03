@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <TabellaResponse xmlns="AlloggiatiService">
   <TabellaResult>
-    <Errore>0</Errore>
-    <Elemento><Codice>SYNTHETIC-APT-01</Codice><Descrizione>Apartment fixture</Descrizione></Elemento>
+    <esito>true</esito>
+    <ErroreCod></ErroreCod>
+    <ErroreDes></ErroreDes>
+    <ErroreDettaglio></ErroreDettaglio>
   </TabellaResult>
+  <CSV>IDAPP;Descrizione;COMUNE;PROV;Indirizzo;Proprietario
+0;Apartment fixture;SYNTHETIC TOWN;ZZ;VIA SYNTHETIC 1;SYNTHETIC OWNER
+1;"Second apartment; piano 2";SYNTHETIC TOWN;ZZ;VIA SYNTHETIC 2;SYNTHETIC OWNER</CSV>
 </TabellaResponse>
