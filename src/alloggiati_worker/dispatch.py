@@ -36,6 +36,7 @@ class DispatchRequest:
     from_date: date
     to_date: date
     vault_reference: str
+    resume_after: date | None = None
 
 
 @dataclass(frozen=True)
@@ -56,7 +57,8 @@ def parse_dispatch_request(payload: bytes, *, today: date | None = None) -> Disp
     if not isinstance(value, dict):
         raise DispatchError("invalid_request")
     expected = {"contract_version", "job_id", "structure_id", "from", "to", "vault_reference"}
-    if set(value) != expected or value["contract_version"] != CONTRACT_VERSION:
+    optional = {"resume_cursor"}
+    if set(value) - optional != expected or value["contract_version"] != CONTRACT_VERSION:
         raise DispatchError("invalid_request")
     if not all(isinstance(value[key], str) and value[key] for key in expected - {"contract_version"}):
         raise DispatchError("invalid_request")
@@ -80,7 +82,24 @@ def parse_dispatch_request(payload: bytes, *, today: date | None = None) -> Disp
         raise DispatchError("outside_receipt_window") from exc
     if not value["vault_reference"].startswith("vault://"):
         raise DispatchError("invalid_vault_reference")
-    return DispatchRequest(job_id, structure_id, from_date, to_date, value["vault_reference"])
+    cursor = value.get("resume_cursor")
+    if cursor is not None:
+        if not isinstance(cursor, str) or not cursor:
+            raise DispatchError("invalid_request")
+        try:
+            cursor_date = date.fromisoformat(cursor)
+        except ValueError as exc:
+            raise DispatchError("invalid_request") from exc
+        if cursor_date.isoformat() != cursor or not from_date <= cursor_date <= to_date:
+            raise DispatchError("invalid_request")
+    return DispatchRequest(
+        job_id,
+        structure_id,
+        from_date,
+        to_date,
+        value["vault_reference"],
+        cursor_date if cursor is not None else None,
+    )
 
 
 def read_vault_file(root: Path, reference: str) -> dict[str, Secret]:
@@ -138,8 +157,12 @@ def execute_dispatch(
     rejected = 0
     entries: list[dict[str, object]] = []
     last_error: str | None = None
-    for offset in range((current - request.to_date).days, (current - request.from_date).days + 1):
+    cursor: date | None = request.resume_after
+    start = request.resume_after + timedelta(days=1) if request.resume_after else request.from_date
+    for offset in range((current - request.to_date).days, (current - start).days + 1):
         receipt_date = current - timedelta(days=offset)
+        # The loop walks newest first, so the furthest progress is the highest date seen.
+        cursor = max(cursor, receipt_date) if cursor else receipt_date
         if archived_receipt_exists(config.archive_root, request.structure_id, receipt_date):
             skipped += 1
             continue
@@ -184,7 +207,17 @@ def execute_dispatch(
         sleep(config.query_delay_seconds)
 
     state = "succeeded" if downloaded else ("permanent_failure" if rejected else "skipped")
-    return _response(request, state, downloaded, skipped, empty, rejected, entries, last_error)
+    return _response(
+        request,
+        state,
+        downloaded,
+        skipped,
+        empty,
+        rejected,
+        entries,
+        last_error,
+        cursor.isoformat() if cursor and cursor >= start else None,
+    )
 
 
 def _response(
@@ -196,12 +229,13 @@ def _response(
     rejected: int,
     entries: list[dict[str, object]],
     last_error: str | None,
+    resume_cursor: str | None = None,
 ) -> dict[str, object]:
     return {
         "contract_version": CONTRACT_VERSION,
         "job_id": request.job_id,
         "state": state,
-        "resume_cursor": None,
+        "resume_cursor": resume_cursor,
         "last_error_code": last_error,
         "downloaded_count": downloaded,
         "skipped_count": skipped,

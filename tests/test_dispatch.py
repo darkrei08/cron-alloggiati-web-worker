@@ -81,6 +81,21 @@ def test_parse_dispatch_request_rejects_extra_fields_and_window_errors() -> None
         parse_dispatch_request(request_payload(**{"from": "2026-11-01", "to": "2026-11-01"}), today=date(2026, 12, 2))
 
 
+def test_parse_dispatch_request_accepts_a_cursor_inside_the_range() -> None:
+    parsed = parse_dispatch_request(
+        request_payload(**{"from": "2026-11-30", "to": "2026-12-02", "resume_cursor": "2026-12-01"}),
+        today=date(2026, 12, 3),
+    )
+    assert parsed.resume_after == date(2026, 12, 1)
+
+    for cursor in ("2026-11-29", "2026-12-03", "not-a-date", ""):
+        with pytest.raises(DispatchError, match="invalid_request"):
+            parse_dispatch_request(
+                request_payload(**{"from": "2026-11-30", "to": "2026-12-02", "resume_cursor": cursor}),
+                today=date(2026, 12, 3),
+            )
+
+
 def test_read_vault_file_rejects_escape_and_requires_all_values(tmp_path: Path) -> None:
     root = make_vault(tmp_path)
     values = read_vault_file(root, "vault://structures/synthetic.env")
@@ -139,6 +154,41 @@ def test_second_run_skips_dates_already_archived(tmp_path: Path) -> None:
     assert second["skipped_count"] == 1
     assert second["archive_entries"] == []
     assert len(list((tmp_path / "archive").rglob("*.pdf"))) == 1
+
+
+def test_execute_dispatch_resumes_after_the_cursor(tmp_path: Path) -> None:
+    root = make_vault(tmp_path)
+    config = DispatchConfig(tmp_path / "archive", root, query_delay_seconds=0)
+    adapter = FakeAdapter("synthetic")
+
+    result = execute_dispatch(
+        parse_dispatch_request(
+            request_payload(**{"from": "2026-12-01", "to": "2026-12-02", "resume_cursor": "2026-12-01"}),
+            today=date(2026, 12, 3),
+        ),
+        config=config,
+        today=date(2026, 12, 3),
+        now=datetime(2026, 12, 3, tzinfo=timezone.utc),
+        adapter_factory=lambda _endpoint: adapter,
+        sleep=lambda _delay: None,
+    )
+
+    assert adapter.calls == [date(2026, 12, 2)]
+    assert result["resume_cursor"] == "2026-12-02"
+
+    # The worker walks newest first, so a finished range reports its newest date.
+    finished = execute_dispatch(
+        parse_dispatch_request(
+            request_payload(**{"from": "2026-11-27", "to": "2026-11-29", "resume_cursor": "2026-11-27"}),
+            today=date(2026, 12, 3),
+        ),
+        config=config,
+        today=date(2026, 12, 3),
+        now=datetime(2026, 12, 3, tzinfo=timezone.utc),
+        adapter_factory=lambda _endpoint: FakeAdapter("synthetic"),
+        sleep=lambda _delay: None,
+    )
+    assert finished["resume_cursor"] == "2026-11-29"
 
 
 class QuietAdapter(FakeAdapter):
